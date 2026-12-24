@@ -1,0 +1,37 @@
+module alu (
+    input  logic [7:0] a,
+    input  logic [7:0] b,
+    input  logic [2:0] op,
+
+    output logic [7:0] result,
+    output logic zero,
+    output logic carry,
+    output logic negative,
+    output logic overflow
+);
+    assign negative = result[7];
+    assign zero = result == 8'b0;
+
+    always_comb begin
+        carry = 1'b0;
+        overflow = 1'b0;
+
+        case(op)
+            3'b000: begin
+                {carry, result} = a + b;
+                overflow = (a[7] == b[7]) && (a[7] != result[7]);
+            end
+            3'b001: begin
+                {carry, result} = a - b;
+                overflow = (a[7] != b[7]) && (result[7] != a[7]);
+            end
+            3'b010: result = a & b;
+            3'b011: result = a | b;
+            3'b100: result = a ^ b;
+            3'b101: result = ~a;
+            3'b110: result = a << 1;
+            3'b111: result = a >> 1;
+        endcase
+    end
+
+endmodule
