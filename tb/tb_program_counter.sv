@@ -38,10 +38,6 @@ module tb_program_counter;
         target = val;
     endtask
 
-    task prepare_to_reset();
-        reset = 1;
-    endtask;
-
     task on_reset_simple;
         print_test("On reset simple clear pc");
         @(negedge clk);
@@ -50,6 +46,7 @@ module tb_program_counter;
         wait_for_update();
         is_pc_equal(12);
 
+        clear_flags();
         reset = 1;
         @(posedge clk);
         @(negedge clk);
@@ -59,7 +56,8 @@ module tb_program_counter;
     task on_redirect_simple;
         print_test("On redirect simple updates pc to target");
         @(negedge clk);
-        prepare_to_reset();
+        clear_flags();
+        reset = 1;
         wait_for_update();
         is_pc_equal(0);
 
@@ -77,6 +75,7 @@ module tb_program_counter;
         wait_for_update();
         is_pc_equal(7);
 
+        clear_flags();
         hold = 1;
         wait_for_update();
         is_pc_equal(7);
@@ -114,6 +113,38 @@ module tb_program_counter;
         wait_for_update();
         is_pc_equal(25);
 
+        clear_flags();
+        redirect = 1;
+        reset = 1;
+        wait_for_update();
+        is_pc_equal(0);
+    endtask;
+
+    task on_reset_while_hold;
+        print_test("Resets trump holds");
+        @(negedge clk);
+        clear_flags();
+        prepare_to_redirect(25);
+        wait_for_update();
+        is_pc_equal(25);
+
+        clear_flags();
+        hold = 1;
+        reset = 1;
+        wait_for_update();
+        is_pc_equal(0);
+    endtask;
+
+    task on_reset_while_redirect_and_hold;
+        print_test("Resets trump redirects and holds");
+        @(negedge clk);
+        clear_flags();
+        prepare_to_redirect(25);
+        wait_for_update();
+        is_pc_equal(25);
+
+        clear_flags();
+        hold = 1;
         redirect = 1;
         reset = 1;
         wait_for_update();
@@ -134,14 +165,37 @@ module tb_program_counter;
         end
     endtask
 
+    task on_hold_n_cycles;
+        print_test("Holding pc for 5 cycles");
+        clear_flags();
+        prepare_to_redirect(21);
+        wait_for_update();
+        is_pc_equal(21);
+
+        clear_flags();
+        hold = 1;
+        for(int i = 0; i < 5; i = i + 1) begin
+            wait_for_update();
+            is_pc_equal(21);
+        end
+
+        clear_flags();
+        wait_for_update();
+        is_pc_equal(21 + 1);
+    endtask
+
     initial begin
+        on_hold_simple();
         on_reset_simple();
         on_redirect_simple();
-        on_hold_simple();
         
+        on_reset_while_hold();
         on_redirect_while_hold();
         on_reset_while_redirect();
+        on_reset_while_redirect_and_hold();
+
         on_increments();
+        on_hold_n_cycles();
 
         print_test_result(failed);
         $finish;
