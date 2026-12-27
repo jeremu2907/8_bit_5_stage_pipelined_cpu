@@ -1,4 +1,4 @@
-module alu (
+module arithmetic_logic_unit (
     input  logic [7:0] a,
     input  logic [7:0] b,
     input  logic [2:0] op,

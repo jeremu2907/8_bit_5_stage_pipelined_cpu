@@ -1,6 +1,7 @@
 `timescale 1ns/1ps
 
 module tb_reg_file;
+    import utils::*;
     localparam int REGISTER_FILE_CAPACITY = 8;
 
     logic   clk = 0,
@@ -16,7 +17,7 @@ module tb_reg_file;
                 read_data_a_expected,
                 read_data_b_expected;
 
-    reg_file rf0(   .clk(clk),
+    register_file rf0(   .clk(clk),
                     .reset(reset),
                     .write_en(write_en),
                     .read_addr_a(read_addr_a),
@@ -27,29 +28,6 @@ module tb_reg_file;
                     .read_data_b(read_data_b));
 
     always #5 clk = ~clk;
-
-    function void is_equal(input logic[7:0] val, input logic[7:0] expected);
-        if(val !== expected) begin
-            $error("val=%b expected=%b", val, expected);
-            failed = 1;
-        end else begin
-            $display("val=%b expected=%b", val, expected);
-        end
-    endfunction
-
-    function automatic string generate_underline(int len);
-        string out = "";
-
-        for(int i = 0; i < len; i = i + 1) begin
-            out = {out, "_"};
-        end
-
-        return out;
-    endfunction
-
-    function void print_test(string test_name);
-        $display("\n\nTEST: %s\n%s", test_name, generate_underline(test_name.len() + 6));
-    endfunction
 
     task prepare_write_to_addr(logic [2:0] addr, logic [7:0] data);
         write_en = 1;
@@ -71,8 +49,8 @@ module tb_reg_file;
 
             #1;
 
-            is_equal(read_data_a, 0);
-            is_equal(read_data_b, 0);
+            is_equal_8b(read_data_a, 0, failed);
+            is_equal_8b(read_data_b, 0, failed);
         end
 
         print_test("Write then read R0");
@@ -82,10 +60,10 @@ module tb_reg_file;
         read_data_a_expected = write_data;
         read_addr_a = write_addr;
         #1;
-        is_equal(read_data_a, 0);
+        is_equal_8b(read_data_a, 0, failed);
         @(posedge clk);
         @(negedge clk);
-        is_equal(read_data_a, read_data_a_expected);
+        is_equal_8b(read_data_a, read_data_a_expected, failed);
 
         print_test("Write then read R0");
         @(negedge clk);
@@ -94,10 +72,10 @@ module tb_reg_file;
         read_data_a_expected = write_data;
         read_addr_a = write_addr;
         #1;
-        is_equal(read_data_a, 0);
+        is_equal_8b(read_data_a, 0, failed);
         @(posedge clk);
         @(negedge clk);
-        is_equal(read_data_a, read_data_a_expected);
+        is_equal_8b(read_data_a, read_data_a_expected, failed);
 
         print_test("Fill all eight registers with distinct nonzero values and read them back");
         @(negedge clk);
@@ -108,7 +86,7 @@ module tb_reg_file;
             read_addr_a = write_addr;
             @(posedge clk);
             @(negedge clk);
-            is_equal(read_data_a, read_data_a_expected);
+            is_equal_8b(read_data_a, read_data_a_expected, failed);
         end
 
         print_test("Simul reg read");
@@ -124,8 +102,8 @@ module tb_reg_file;
         read_addr_a = 7;
         read_addr_b = 5;
         #1;
-        is_equal(read_data_a, read_data_a_expected);
-        is_equal(read_data_b, read_data_b_expected);
+        is_equal_8b(read_data_a, read_data_a_expected, failed);
+        is_equal_8b(read_data_b, read_data_b_expected, failed);
 
         print_test("Same reg on diff ports");
         @(negedge clk);
@@ -137,8 +115,8 @@ module tb_reg_file;
         read_addr_a = 7;
         read_addr_b = 7;
         #1;
-        is_equal(read_data_a, read_data_a_expected);
-        is_equal(read_data_b, read_data_b_expected);
+        is_equal_8b(read_data_a, read_data_a_expected, failed);
+        is_equal_8b(read_data_b, read_data_b_expected, failed);
 
         print_test("Disabling write maintains old value");
         @(negedge clk);
@@ -148,12 +126,12 @@ module tb_reg_file;
         read_addr_a = write_addr;
         @(posedge clk);
         @(negedge clk);
-        is_equal(read_data_a, read_data_a_expected);
+        is_equal_8b(read_data_a, read_data_a_expected, failed);
         write_en = 0;
         write_data = 8'b1111_1111;
         @(posedge clk);
         @(negedge clk);
-        is_equal(read_data_a, read_data_a_expected);
+        is_equal_8b(read_data_a, read_data_a_expected, failed);
 
         print_test("Overwrite existing value");
         @(negedge clk);
@@ -163,12 +141,12 @@ module tb_reg_file;
         read_addr_a = 7;
         @(posedge clk);
         @(negedge clk);
-        is_equal(read_data_a, read_data_a_expected);
+        is_equal_8b(read_data_a, read_data_a_expected, failed);
         prepare_write_to_addr(7, 8'b1111_1111);
         read_data_a_expected = write_data;
         @(posedge clk);
         @(negedge clk);
-        is_equal(read_data_a, read_data_a_expected);
+        is_equal_8b(read_data_a, read_data_a_expected, failed);
 
         print_test("Verify not writing to wrong register");
         @(negedge clk);
@@ -179,19 +157,19 @@ module tb_reg_file;
             read_addr_a = write_addr;
             @(posedge clk);
             @(negedge clk);
-            is_equal(read_data_a, read_data_a_expected);
+            is_equal_8b(read_data_a, read_data_a_expected, failed);
         end
         prepare_write_to_addr(0, 8'hFF);
         read_addr_a = write_addr;
         read_data_a_expected = write_data;
         @(posedge clk);
         @(negedge clk);
-        is_equal(read_data_a, read_data_a_expected);
+        is_equal_8b(read_data_a, read_data_a_expected, failed);
         for(int i = 1; i < REGISTER_FILE_CAPACITY; i = i + 1) begin
             read_data_b_expected = 8'hA0;
             read_addr_b = i;
             #1;
-            is_equal(read_data_b, read_data_b_expected);
+            is_equal_8b(read_data_b, read_data_b_expected, failed);
         end
 
         print_test("Reset wins on assert reset AND write_en");
@@ -207,8 +185,8 @@ module tb_reg_file;
             read_addr_a = i;
             read_addr_b = i + 1;
             #1;
-            is_equal(read_data_a, 0);
-            is_equal(read_data_b, 0);
+            is_equal_8b(read_data_a, 0, failed);
+            is_equal_8b(read_data_b, 0, failed);
         end
 
         print_test("Swapping address within a clk cycle");
@@ -226,13 +204,13 @@ module tb_reg_file;
         @(negedge clk);
         @(posedge clk);
         #1
-        is_equal(read_data_a, read_data_a_expected);
-        is_equal(read_data_b, read_data_b_expected);
+        is_equal_8b(read_data_a, read_data_a_expected, failed);
+        is_equal_8b(read_data_b, read_data_b_expected, failed);
         read_addr_a = 2;
         read_addr_b = 0;
         #1;
-        is_equal(read_data_a, read_data_b_expected);
-        is_equal(read_data_b, read_data_a_expected);
+        is_equal_8b(read_data_a, read_data_b_expected, failed);
+        is_equal_8b(read_data_b, read_data_a_expected, failed);
 
         print_test("Verify current value before rising edge");
         @(negedge clk);
@@ -243,10 +221,10 @@ module tb_reg_file;
         @(posedge clk);
         @(negedge clk);
         prepare_write_to_addr(3, 25);
-        is_equal(read_data_a, read_data_a_expected);
+        is_equal_8b(read_data_a, read_data_a_expected, failed);
         @(posedge clk);
         @(negedge clk);
-        is_equal(read_data_a, read_data_b_expected);
+        is_equal_8b(read_data_a, read_data_b_expected, failed);
 
         print_test("Verify neg edge does not commit write");
         @(negedge clk);
@@ -259,10 +237,10 @@ module tb_reg_file;
         prepare_write_to_addr(0, 25);
         @(negedge clk);
         #1;
-        is_equal(read_data_a, read_data_a_expected);
+        is_equal_8b(read_data_a, read_data_a_expected, failed);
         @(posedge clk);
         #1;
-        is_equal(read_data_a, read_data_b_expected);
+        is_equal_8b(read_data_a, read_data_b_expected, failed);
 
         print_test("Data persist when reset = 1 between posedge");
         @(negedge clk);
@@ -273,19 +251,15 @@ module tb_reg_file;
         #1;
         reset = 1;
         #1;
-        is_equal(read_data_a, read_data_a_expected);
+        is_equal_8b(read_data_a, read_data_a_expected, failed);
         @(negedge clk);
         @(posedge clk);
         #1;
-        is_equal(read_data_a, 0);
+        is_equal_8b(read_data_a, 0, failed);
         @(negedge clk);
-        is_equal(read_data_a, 0);
+        is_equal_8b(read_data_a, 0, failed);
 
-        if(!failed) begin
-            $display("\n%s All tests passed %s\n", {8{"*"}}, {8{"*"}});
-        end else begin
-            $fatal(1, "\n%s Register file tests failed %s\n", {8{"*"}}, {8{"*"}});
-        end
+        print_test_result(failed);
 
         $finish;
     end

@@ -17,14 +17,14 @@ module alu_tb;
 
     bit pass = 1;
 
-    alu a0(.a(a),
-           .b(b),
-           .op(op),
-           .result(result),
-           .zero(zero),
-           .carry(carry),
-           .negative(negative),
-           .overflow(overflow));
+    arithmetic_logic_unit a0(.a(a),
+                             .b(b),
+                             .op(op),
+                             .result(result),
+                             .zero(zero),
+                             .carry(carry),
+                             .negative(negative),
+                             .overflow(overflow));
 
     task check;
         begin

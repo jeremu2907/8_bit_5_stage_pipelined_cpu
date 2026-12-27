@@ -1,4 +1,4 @@
-module reg_file (
+module register_file (
     input  logic       clk,
                        reset,
                        write_en,
