@@ -1,4 +1,4 @@
-module alu_tb;
+module tb_arithmetic_logic_unit;
     logic [7:0] a;
     logic [7:0] b;
     logic [2:0] op;

@@ -24,7 +24,7 @@ module tb_program_counter;
     always #5 clk = ~clk;
 
     task is_pc_equal(input [7:0] value);
-        is_equal_8b(pc, value, failed);
+        is_equal(pc, value, failed);
     endtask
 
     task clear_flags;

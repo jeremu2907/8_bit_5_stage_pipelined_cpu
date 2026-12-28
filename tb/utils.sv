@@ -1,11 +1,11 @@
 package utils;
 
-task automatic is_equal_8b(input logic[7:0] val, input logic[7:0] expected, inout logic failed);
+task automatic is_equal(input logic[31:0] val, input logic[31:0] expected, inout logic failed);
     if(val !== expected) begin
-        $error("val=%b expected=%b", val, expected);
+        $error("val=%h_%h_%h_%h expected=%h_%h_%h_%h", val[31:24], val[23:16], val[15:8], val[7:0], expected[31:24], expected[23:16], expected[15:8], expected[7:0]);
         failed = 1;
     end else begin
-        $display("val=%b expected=%b", val, expected);
+        $display("val=%h_%h_%h_%h expected=%h_%h_%h_%h", val[31:24], val[23:16], val[15:8], val[7:0], expected[31:24], expected[23:16], expected[15:8], expected[7:0]);
     end
 endtask
 
