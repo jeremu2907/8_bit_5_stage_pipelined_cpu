@@ -5,6 +5,10 @@ TOTAL=0
 PASSED=0
 
 for i in build/*; do
+    if [[ $i == "build/assembler" ]]; then
+        continue
+    fi
+
     [[ -f "$i" && -x "$i" ]] || continue
 
     TOTAL=$((TOTAL + 1))
