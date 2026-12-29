@@ -1,2 +1,3 @@
 build
 *.hex
+*.DS_Store

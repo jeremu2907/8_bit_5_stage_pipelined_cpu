@@ -2,45 +2,70 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <ctype.h>
 
 #define FILE_NAME_LEN 128
 #define ASM_LINE_LEN 128
-#define HEX_CODE_LINE_LEN (4 + 1) 
+#define HEX_CODE_LINE_LEN (4 + 1)
+#define MAX_INSTRUCTIONS 256
+#define MAX_LITERAL_VAL 255
 
 int assemble(char *file_name);
-int assemble_file(FILE *asm_fp, FILE *hex_fp);
+
+typedef struct
+{
+    char **tokens;
+    size_t count;
+} token_line_t;
+
+typedef struct
+{
+    char *label;
+    size_t mem_addr;
+} symbol_t;
 
 int main(int argc, char **argv)
 {
-    if(argc < 2)
+    if (argc < 2)
     {
         fprintf(stderr, "Need at least 1 .asm file\n");
         return 1;
     }
 
-    for(size_t i = 1; i <= argc - 1; i++)
+    for (size_t i = 1; i <= argc - 1; i++)
     {
-        printf("******* Assembling %s\n", argv[i]);
-        if(assemble(argv[i]) != 0)
-        {
+        if (assemble(argv[i]) != 0)
             return 1;
-        }
     }
+
+    return 0;
 }
 
-int get_asm_line_tokens(const char *line, char **tokens)
+int get_asm_line_tokens(const char *line, char **tokens, int *is_label)
 {
+    if (strlen(line) == 0)
+        return 0;
+
+    *is_label = 0;
     int i = 0;
     int idx = 0;
     tokens[idx][0] = '\0';
 
-    while(1)
+    while (isspace((unsigned char)line[i]) && (line[i] != '\n' || line[i] != '\0'))
+        i++;
+
+    while (1)
     {
-        if(line[i] == '\0' || line[i] == '\n')
+        if (line[i] == '\0' || line[i] == '\n' || line[i] == ';')
         {
             break;
         }
-        else if((line[i] != ',') && (line[i] != ' '))
+        else if (line[i] == ':')
+        {
+            *is_label = 1;
+            break;
+        }
+        else if ((line[i] != ',') && (!isspace((unsigned char)line[i])))
         {
             strncat(tokens[idx], line + i, 1);
             i++;
@@ -49,24 +74,26 @@ int get_asm_line_tokens(const char *line, char **tokens)
         {
             idx++;
             tokens[idx][0] = '\0';
-            while(line[i] == ',' || line[i] == ' ') i++;
+            while (line[i] == ',' || isspace((unsigned char)line[i]))
+                i++;
         }
     }
 
-    return idx + 1;
+    return idx + (tokens[idx][0] != '\0');
 }
 
 void get_opcode(const char *mnemonic, char *opcode)
 {
     static const char *const mnemonics[] = {
         "NOP", "ADD", "SUB", "AND",
-        "OR",  "XOR", "NOT", "SHL",
-        "SHR", "LDI", "LD",  "ST",
-        "JMP", "JZ",  "JC",  "HALT"
-    };
+        "OR", "XOR", "NOT", "SHL",
+        "SHR", "LDI", "LD", "ST",
+        "JMP", "JZ", "JC", "HALT"};
 
-    for (int i = 0; i < 16; i++) {
-        if (strcmp(mnemonic, mnemonics[i]) == 0) {
+    for (int i = 0; i < 16; i++)
+    {
+        if (strcmp(mnemonic, mnemonics[i]) == 0)
+        {
             *opcode = i;
             return;
         }
@@ -75,56 +102,131 @@ void get_opcode(const char *mnemonic, char *opcode)
     *opcode = -1;
 }
 
-int get_hex_code_line(char *hex_line, char **tokens)
+int parse_reg(unsigned int *val, const char *reg, size_t reg_num_pos)
 {
-    unsigned char val;
-    get_opcode(tokens[0], hex_line);
-    int opcode = hex_line[0];
-    if(opcode == -1)
+    if (strlen(reg) != 2)
     {
-        perror("Invalid opcode");
+        return -1;
+    }
+    char *endptr;
+    *val = strtol(reg + reg_num_pos, &endptr, 10);
+    if (!(*val <= 7) || endptr == reg + reg_num_pos || reg[0] != 'R')
+    {
         return -1;
     }
 
-    if(opcode == 0 || opcode == 0xF)
+    return 0;
+}
+
+int parse_literal(unsigned int *val, const char *str)
+{
+    char *endptr;
+    long parsed = strtol(str, &endptr, 0);
+
+    if (endptr == str || *endptr != '\0' ||
+        parsed < 0 || parsed > MAX_LITERAL_VAL)
     {
+        return -1;
+    }
+
+    *val = parsed;
+    return 0;
+}
+
+int parse_label(unsigned int *val, const char *str, symbol_t *symbols)
+{
+    for (int i = 0; i < MAX_INSTRUCTIONS; i++)
+    {
+        if (strcmp(symbols[i].label, str) == 0)
+        {
+            *val = symbols[i].mem_addr;
+            return 0;
+        }
+    }
+
+    return -1;
+}
+
+int get_hex_code_line(char *hex_line, char **tokens, int tokens_parsed, symbol_t *symbols)
+{
+    unsigned int val;
+    get_opcode(tokens[0], hex_line);
+    int opcode = hex_line[0];
+    if (opcode == -1)
+    {
+        fprintf(stderr, "Invalid opcode\n");
+        return -1;
+    }
+
+    if (opcode == 0 || opcode == 0xF)
+    {
+        if (tokens_parsed != 1)
+        {
+            return -1;
+        }
+
         hex_line[1] = 0;
         hex_line[2] = 0;
         hex_line[3] = 0;
     }
-    else if(opcode > 0 && opcode <= 5)
+    else if (opcode > 0 && opcode <= 5)
     {
-        val = atoi(tokens[1] + 1);
+        if (tokens_parsed != 3 || parse_reg(&val, tokens[1], 1) != 0)
+        {
+            return -1;
+        }
         val <<= 1;
         hex_line[1] = val;
-        val = atoi(tokens[2] + 1);
+        if (parse_reg(&val, tokens[2], 1) != 0)
+        {
+            return -1;
+        }
         val <<= 1;
         hex_line[2] = val;
         hex_line[3] = 0;
     }
-    else if(opcode > 5 && opcode <= 8)
+    else if (opcode > 5 && opcode <= 8)
     {
-        val = atoi(tokens[1] + 1);
+        if (tokens_parsed != 2 || parse_reg(&val, tokens[1], 1) != 0)
+        {
+            return -1;
+        }
         val <<= 1;
         hex_line[1] = val;
         hex_line[2] = 0;
         hex_line[3] = 0;
     }
-    else if(opcode > 8 && opcode <= 0xB)
+    else if (opcode > 8 && opcode <= 0xB)
     {
-        val = atoi(tokens[1] + 1);
+        if (tokens_parsed != 3 || parse_reg(&val, tokens[1], 1) != 0)
+        {
+            return -1;
+        }
         val <<= 1;
         hex_line[1] = val;
-        val = strtol(tokens[2], NULL, 0);
+        if (parse_literal(&val, tokens[2]) != 0)
+        {
+            return -1;
+        }
         int val_low = val & 0x0F;
         val >>= 4;
         hex_line[2] = val;
         hex_line[3] = val_low;
     }
-    else if(opcode > 0xB && opcode <= 0xE)
+    else if (opcode > 0xB && opcode <= 0xE)
     {
+        if (tokens_parsed != 2)
+        {
+            return -1;
+        }
+        if(parse_label(&val, tokens[1], symbols) != 0)
+        {
+            if(parse_literal(&val, tokens[1]) != 0)
+            {
+                return -1;
+            }
+        }
         hex_line[1] = 0;
-        val = strtol(tokens[1], NULL, 0);
         int val_low = val & 0x0F;
         val >>= 4;
         hex_line[2] = val;
@@ -132,6 +234,49 @@ int get_hex_code_line(char *hex_line, char **tokens)
     }
 
     return 0;
+}
+
+int is_label_used(symbol_t *symbols, const char* label)
+{
+    for (int i = 0; i < MAX_INSTRUCTIONS; i++)
+    {
+        if(strcmp(symbols[i].label, label) == 0)
+        {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+void free_asm_token(token_line_t *asm_token)
+{
+    for (size_t j = 0; j < ASM_LINE_LEN; j++)
+    {
+        free(asm_token->tokens[j]);
+    }
+}
+
+void free_asm_tokens(token_line_t **asm_tokens)
+{
+    for (size_t i = 0; i < ASM_LINE_LEN; i++)
+    {
+        for (size_t j = 0; j < ASM_LINE_LEN; j++)
+        {
+            free(asm_tokens[i]->tokens[j]);
+        }
+        free(asm_tokens[i]->tokens);
+        free(asm_tokens[i]);
+    }
+    free(asm_tokens);
+}
+
+void free_symbols(symbol_t *symbols)
+{
+    for (int i = 0; i < MAX_INSTRUCTIONS; i++)
+    {
+        free(symbols[i].label);
+    }
 }
 
 int assemble_file(FILE *asm_fp, FILE *hex_fp)
@@ -139,77 +284,151 @@ int assemble_file(FILE *asm_fp, FILE *hex_fp)
     char asm_line[ASM_LINE_LEN] = {0};
     char hex_line[HEX_CODE_LINE_LEN] = {0};
 
-    char **asm_tokens = calloc(ASM_LINE_LEN, sizeof(char*));
-    for(size_t i = 0; i < ASM_LINE_LEN; i++)
+    symbol_t symbols[MAX_INSTRUCTIONS];
+    for (int i = 0; i < MAX_INSTRUCTIONS; i++)
     {
-        asm_tokens[i] = calloc(ASM_LINE_LEN, sizeof(char));
+        symbols[i].label = calloc(ASM_LINE_LEN, sizeof(char));
     }
 
-    while(feof(asm_fp) == 0)
+    token_line_t asm_token_temp;
+    asm_token_temp.tokens = calloc(ASM_LINE_LEN, sizeof(char *));
+    for (size_t j = 0; j < ASM_LINE_LEN; j++)
     {
-        if(fgets(asm_line, ASM_LINE_LEN, asm_fp) != NULL)
+        asm_token_temp.tokens[j] = calloc(ASM_LINE_LEN, sizeof(char));
+    }
+
+    token_line_t **asm_tokens = calloc(MAX_INSTRUCTIONS, sizeof(token_line_t *));
+    for (size_t i = 0; i < MAX_INSTRUCTIONS; i++)
+    {
+        asm_tokens[i] = calloc(1, sizeof(token_line_t));
+        asm_tokens[i]->tokens = calloc(ASM_LINE_LEN, sizeof(char *));
+        for (size_t j = 0; j < ASM_LINE_LEN; j++)
         {
-            int tokens_parsed = get_asm_line_tokens(asm_line, asm_tokens);
-
-            if(get_hex_code_line(hex_line, asm_tokens) != 0)
-            {
-                return -1;
-            }
-
-            if(fprintf(hex_fp, "%X%X%X%X\n", hex_line[0], hex_line[1], hex_line[2], hex_line[3]) < 0)
-            {
-                perror("could not write hex code to file");
-                return -1;
-            }
+            asm_tokens[i]->tokens[j] = calloc(ASM_LINE_LEN, sizeof(char));
         }
     }
 
-    for(size_t i = 0; i < ASM_LINE_LEN; i++)
+    int is_label = 0;
+
+    size_t mem_addr = 0;
+    size_t symbol_idx = 0;
+
+    while (fgets(asm_line, ASM_LINE_LEN, asm_fp) != NULL)
     {
-        free(asm_tokens[i]);
+        int tokens_parsed = get_asm_line_tokens(asm_line, asm_token_temp.tokens, &is_label);
+
+        if (tokens_parsed == 0)
+        {
+            continue;
+        }
+
+        if (mem_addr >= MAX_INSTRUCTIONS)
+        {
+            fprintf(stderr, "Reached max number of instructions (256)\n");
+            free_asm_tokens(asm_tokens);
+            free_asm_token(&asm_token_temp);
+            free_symbols(symbols);
+            return -1;
+        }
+
+        for(int i = 0; i < ASM_LINE_LEN; i++)
+        {
+            strncpy(asm_tokens[mem_addr]->tokens[i], asm_token_temp.tokens[i], ASM_LINE_LEN);
+        }
+        asm_tokens[mem_addr]->count = tokens_parsed;
+
+        if (is_label == 1)
+        {
+            const char *label = asm_tokens[mem_addr]->tokens[0];
+            if(is_label_used(symbols, label) == 1)
+            {
+                fprintf(stderr, "Symbol %s declared more than one time\n", label);
+                return -1;
+            }
+            strncpy(symbols[symbol_idx].label, label, ASM_LINE_LEN);
+            symbols[symbol_idx].mem_addr = mem_addr;
+            symbol_idx++;
+            continue;
+        }
+
+        asm_tokens[mem_addr]->count = tokens_parsed;
+
+        mem_addr++;
     }
-    free(asm_tokens);
+
+    (symbol_idx > 0) && printf("Found the following symbols:\n");
+    for(int i = 0; i < symbol_idx; i++)
+    {
+        printf("\tLabel: %s \tMem addr: %zu\n", symbols[i].label, symbols[i].mem_addr);
+    }
+
+    for (size_t mem_addr_i = 0; mem_addr_i < mem_addr; mem_addr_i++)
+    {
+        if (get_hex_code_line(hex_line, asm_tokens[mem_addr_i]->tokens, asm_tokens[mem_addr_i]->count, symbols) != 0)
+        {
+            free_asm_tokens(asm_tokens);
+            free_asm_token(&asm_token_temp);            
+            free_symbols(symbols);
+            printf("could not get hex code line\n");
+            return -1;
+        }
+
+        if (fprintf(hex_fp, "%X%X%X%X\n", hex_line[0], hex_line[1], hex_line[2], hex_line[3]) < 0)
+        {
+            fprintf(stderr, "could not write hex code to file\n");
+            free_asm_tokens(asm_tokens);
+            free_asm_token(&asm_token_temp);
+            free_symbols(symbols);
+            return -1;
+        }
+    }
+
+    free_asm_tokens(asm_tokens);
+    free_asm_token(&asm_token_temp);
+    free_symbols(symbols);
     return 0;
 }
 
 int assemble(char *file_name)
 {
-    FILE *asm_fp = fopen(file_name, "r");
-    if(asm_fp == NULL)
+    char *dot = strstr(file_name, ".asm");
+    if (dot == NULL)
     {
-        fclose(asm_fp);
-        perror("Cannot open .asm file");
+        fprintf(stderr, "Incorrect file name format\n");
+        return -1;
+    }
+
+    FILE *asm_fp = fopen(file_name, "r");
+    if (asm_fp == NULL)
+    {
+        fprintf(stderr, "Cannot open .asm file\n");
         return -1;
     }
 
     char file_name_prefix[FILE_NAME_LEN] = {0};
-    char *dot = strchr(file_name, '.');
-    if(dot == NULL)
-    {
-        perror("Incorrect file name format");
-        return -1;
-    }
     strncpy(file_name_prefix, file_name, dot - file_name);
     char hex_code_file_name[FILE_NAME_LEN] = {0};
-    sprintf(hex_code_file_name,"%s.hex", file_name_prefix);
+    sprintf(hex_code_file_name, "%s.hex", file_name_prefix);
     FILE *hex_fp = fopen(hex_code_file_name, "w");
-    if(hex_fp == NULL)
+    if (hex_fp == NULL)
     {
         fclose(asm_fp);
-        fclose(hex_fp);
-        perror("Could not create .hex file");
+        fprintf(stderr, "Could not create .hex file\n");
         return -1;
     }
 
-    if(assemble_file(asm_fp, hex_fp) != 0)
+    printf("\n\n******* Assembling %s\n", file_name);
+    if (assemble_file(asm_fp, hex_fp) != 0)
     {
         fclose(asm_fp);
         fclose(hex_fp);
-        perror("Could not assemble file");
+        fprintf(stderr, "Could not assemble file\n");
         return -1;
     }
 
     fclose(asm_fp);
     fclose(hex_fp);
+    printf("******* Successfully assembled\n");
+
     return 0;
 }

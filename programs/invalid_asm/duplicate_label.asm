@@ -1,0 +1,4 @@
+loop:
+NOP
+loop:
+HALT
