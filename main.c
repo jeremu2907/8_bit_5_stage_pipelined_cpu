@@ -10,14 +10,20 @@
 #define MAX_INSTRUCTIONS 256
 #define MAX_LITERAL_VAL 255
 
-int assemble(char *file_name);
+int assemble(const char *file_name);
 
+/**
+ * @brief Holds tokens in a line and the number of tokens in such line
+ */
 typedef struct
 {
     char **tokens;
     size_t count;
 } token_line_t;
 
+/**
+ * @brief Holds labels and mem addr of the subsequent asm
+ */
 typedef struct
 {
     char *label;
@@ -41,6 +47,17 @@ int main(int argc, char **argv)
     return 0;
 }
 
+/**
+ * @brief parses an asm line for tokens and flag as label if applicable
+ * 
+ * Delimits white space, commas, null term, and colon
+ * 
+ * @param[in]   line asm line
+ * @param[out]  tokens list of cstring where tokens will be placed. Each token occupies an entry of the array.
+ * @param[out]  is_label identifies if a token is a label
+ * 
+ * @returns tokens count
+ */
 int get_asm_line_tokens(const char *line, char **tokens, int *is_label)
 {
     if (strlen(line) == 0)
@@ -82,6 +99,12 @@ int get_asm_line_tokens(const char *line, char **tokens, int *is_label)
     return idx + (tokens[idx][0] != '\0');
 }
 
+/**
+ * @brief gets opcode based on mnemonic based on ASI @ref README.md
+ * 
+ * @param[in]   mnemonic asm command token
+ * @param[out]  opcode command as opcode, @p opcode = -1 if unknown
+ */
 void get_opcode(const char *mnemonic, char *opcode)
 {
     static const char *const mnemonics[] = {
@@ -102,15 +125,24 @@ void get_opcode(const char *mnemonic, char *opcode)
     *opcode = -1;
 }
 
-int parse_reg(unsigned int *val, const char *reg, size_t reg_num_pos)
+/**
+ * @brief parses token for register number
+ * 
+ * @param[out]  val parsed reg val will be put here
+ * @param[in]   reg reg as token
+ * 
+ * @retval 0 success
+ * @retval -1 invalid format or 7 < @p val < 0
+ */
+int parse_reg(unsigned int *val, const char *reg)
 {
     if (strlen(reg) != 2)
     {
         return -1;
     }
     char *endptr;
-    *val = strtol(reg + reg_num_pos, &endptr, 10);
-    if (!(*val <= 7) || endptr == reg + reg_num_pos || reg[0] != 'R')
+    *val = strtol(reg + 1, &endptr, 10);
+    if (!(*val <= 7) || endptr == reg + 1 || reg[0] != 'R')
     {
         return -1;
     }
@@ -118,6 +150,15 @@ int parse_reg(unsigned int *val, const char *reg, size_t reg_num_pos)
     return 0;
 }
 
+/**
+ * @brief parses literal values
+ * 
+ * @param[out]  val parsed literals will be put here
+ * @param[in]   str literal value as string
+ * 
+ * @retval 0 success
+ * @retval -1 invalid format, > @p MAX_LITERAL_VAL, or any non integral type within bound
+ */
 int parse_literal(unsigned int *val, const char *str)
 {
     char *endptr;
@@ -133,6 +174,18 @@ int parse_literal(unsigned int *val, const char *str)
     return 0;
 }
 
+/**
+ * @brief converts label to mem_addr
+ * 
+ * Iterates @p symbols and look up mem_addr coresponding to @p str
+ * 
+ * @param[out]  val mem_addr will be placed here
+ * @param[in]   str the label
+ * @param[in]   symbols array of labels and mem_addr
+ * 
+ * @retval 0 label and mem_addr found
+ * @retval -1 not found 
+ */
 int parse_label(unsigned int *val, const char *str, symbol_t *symbols)
 {
     for (int i = 0; i < MAX_INSTRUCTIONS; i++)
@@ -147,7 +200,20 @@ int parse_label(unsigned int *val, const char *str, symbol_t *symbols)
     return -1;
 }
 
-int get_hex_code_line(char *hex_line, char **tokens, int tokens_parsed, symbol_t *symbols)
+/**
+ * @brief convert tokens to hex code based on ASI \ref README.md
+ * 
+ * JMP, JZ, and JC calls parse_label()
+ * 
+ * @param[out]  hex_line hex code representation of the asm line
+ * @param[in]   tokens tokenized asm line
+ * @param[in]   tokens_count number of tokens in @p tokens
+ * @param[in]   symbols array of encountered labels and mem_addr
+ * 
+ * @retval 0 success
+ * @retval -1 failure
+ */
+int get_hex_code_line(char *hex_line, char **tokens, int tokens_count, symbol_t *symbols)
 {
     unsigned int val;
     get_opcode(tokens[0], hex_line);
@@ -160,7 +226,7 @@ int get_hex_code_line(char *hex_line, char **tokens, int tokens_parsed, symbol_t
 
     if (opcode == 0 || opcode == 0xF)
     {
-        if (tokens_parsed != 1)
+        if (tokens_count != 1)
         {
             return -1;
         }
@@ -171,13 +237,13 @@ int get_hex_code_line(char *hex_line, char **tokens, int tokens_parsed, symbol_t
     }
     else if (opcode > 0 && opcode <= 5)
     {
-        if (tokens_parsed != 3 || parse_reg(&val, tokens[1], 1) != 0)
+        if (tokens_count != 3 || parse_reg(&val, tokens[1]) != 0)
         {
             return -1;
         }
         val <<= 1;
         hex_line[1] = val;
-        if (parse_reg(&val, tokens[2], 1) != 0)
+        if (parse_reg(&val, tokens[2]) != 0)
         {
             return -1;
         }
@@ -187,7 +253,7 @@ int get_hex_code_line(char *hex_line, char **tokens, int tokens_parsed, symbol_t
     }
     else if (opcode > 5 && opcode <= 8)
     {
-        if (tokens_parsed != 2 || parse_reg(&val, tokens[1], 1) != 0)
+        if (tokens_count != 2 || parse_reg(&val, tokens[1]) != 0)
         {
             return -1;
         }
@@ -198,7 +264,7 @@ int get_hex_code_line(char *hex_line, char **tokens, int tokens_parsed, symbol_t
     }
     else if (opcode > 8 && opcode <= 0xB)
     {
-        if (tokens_parsed != 3 || parse_reg(&val, tokens[1], 1) != 0)
+        if (tokens_count != 3 || parse_reg(&val, tokens[1]) != 0)
         {
             return -1;
         }
@@ -215,7 +281,7 @@ int get_hex_code_line(char *hex_line, char **tokens, int tokens_parsed, symbol_t
     }
     else if (opcode > 0xB && opcode <= 0xE)
     {
-        if (tokens_parsed != 2)
+        if (tokens_count != 2)
         {
             return -1;
         }
@@ -236,6 +302,15 @@ int get_hex_code_line(char *hex_line, char **tokens, int tokens_parsed, symbol_t
     return 0;
 }
 
+/**
+ * @brief checks if a label is already being used
+ * 
+ * @param[in] symbols ptr to symbols array
+ * @param[in] label ptr to label cstring
+ * 
+ * @retval 1 label encoutered
+ * @retval 0 label not encoutered
+ */
 int is_label_used(symbol_t *symbols, const char* label)
 {
     for (int i = 0; i < MAX_INSTRUCTIONS; i++)
@@ -249,6 +324,11 @@ int is_label_used(symbol_t *symbols, const char* label)
     return 0;
 }
 
+/**
+ * @brief free heap alloc asm tokens
+ * 
+ * @param[in] asm_token ptr to a heap alloc token_line
+ */
 void free_asm_token(token_line_t *asm_token)
 {
     for (size_t j = 0; j < ASM_LINE_LEN; j++)
@@ -257,6 +337,11 @@ void free_asm_token(token_line_t *asm_token)
     }
 }
 
+/**
+ * @brief free heap alloc asm tokens array
+ * 
+ * @param[in] asm_tokens ptr to an array of token_lines
+ */
 void free_asm_tokens(token_line_t **asm_tokens)
 {
     for (size_t i = 0; i < ASM_LINE_LEN; i++)
@@ -271,6 +356,11 @@ void free_asm_tokens(token_line_t **asm_tokens)
     free(asm_tokens);
 }
 
+/**
+ * @brief free heap alloc symbols array
+ * 
+ * @param[in] symbols ptr to array of symbols
+ */
 void free_symbols(symbol_t *symbols)
 {
     for (int i = 0; i < MAX_INSTRUCTIONS; i++)
@@ -279,6 +369,19 @@ void free_symbols(symbol_t *symbols)
     }
 }
 
+/**
+ * @brief driver code for two-pass assembler process
+ * 
+ * First pass iterates and tokenizes each .asm line
+ * and store corresponding labels and mem_addr.
+ * Second pass replaces labels with mem_addr and and generate hex code. 
+ * 
+ * @param[in] asm_fp asm file pointer 
+ * @param[in] hex_fp hex file pointer 
+ * 
+ * @retval 0 success
+ * @retval -1 failure
+ */
 int assemble_file(FILE *asm_fp, FILE *hex_fp)
 {
     char asm_line[ASM_LINE_LEN] = {0};
@@ -315,9 +418,9 @@ int assemble_file(FILE *asm_fp, FILE *hex_fp)
 
     while (fgets(asm_line, ASM_LINE_LEN, asm_fp) != NULL)
     {
-        int tokens_parsed = get_asm_line_tokens(asm_line, asm_token_temp.tokens, &is_label);
+        int tokens_count = get_asm_line_tokens(asm_line, asm_token_temp.tokens, &is_label);
 
-        if (tokens_parsed == 0)
+        if (tokens_count == 0)
         {
             continue;
         }
@@ -335,7 +438,7 @@ int assemble_file(FILE *asm_fp, FILE *hex_fp)
         {
             strncpy(asm_tokens[mem_addr]->tokens[i], asm_token_temp.tokens[i], ASM_LINE_LEN);
         }
-        asm_tokens[mem_addr]->count = tokens_parsed;
+        asm_tokens[mem_addr]->count = tokens_count;
 
         if (is_label == 1)
         {
@@ -351,7 +454,7 @@ int assemble_file(FILE *asm_fp, FILE *hex_fp)
             continue;
         }
 
-        asm_tokens[mem_addr]->count = tokens_parsed;
+        asm_tokens[mem_addr]->count = tokens_count;
 
         mem_addr++;
     }
@@ -389,7 +492,15 @@ int assemble_file(FILE *asm_fp, FILE *hex_fp)
     return 0;
 }
 
-int assemble(char *file_name)
+/**
+ * @brief assembly entrypoint for each .asm file.
+ * opens .asm and create coresponding .hex
+ * 
+ * @param[in] file_name
+ * @retval 0 success
+ * @retval -1 failure
+*/
+int assemble(const char *file_name)
 {
     char *dot = strstr(file_name, ".asm");
     if (dot == NULL)
