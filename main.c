@@ -100,7 +100,7 @@ int get_asm_line_tokens(const char *line, char **tokens, int *is_label)
 }
 
 /**
- * @brief gets opcode based on mnemonic based on ASI @ref README.md
+ * @brief gets opcode based on mnemonic based on ISA @ref README.md
  * 
  * @param[in]   mnemonic asm command token
  * @param[out]  opcode command as opcode, @p opcode = -1 if unknown
@@ -201,7 +201,7 @@ int parse_label(unsigned int *val, const char *str, symbol_t *symbols)
 }
 
 /**
- * @brief convert tokens to hex code based on ASI \ref README.md
+ * @brief convert tokens to hex code based on ISA \ref README.md
  * 
  * JMP, JZ, and JC calls parse_label()
  * 
